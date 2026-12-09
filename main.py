@@ -18,6 +18,8 @@ Method (hybrid, chosen per maze):
 - Bitset search carries a layer cap (512); if it is exceeded the maze is
   solved with the bidirectional search instead, so the bitset can never
   blow up on a long winding corridor.
+- Input validation (_validate): malformed mazes raise ValueError before
+  solving; valid mazes (exactly one S and one E per RULES) are unaffected.
 """
 
 import os
@@ -213,17 +215,50 @@ def _bidir(rows, R, C):
     return best if best < INF else -1
 
 
+def _validate(rows, R, C):
+    """Reject a malformed maze before solving: bad dimensions, ragged
+    rows, illegal characters, or a missing/duplicate S or E. Only
+    C-level byte counts, so the check costs nothing measurable on a
+    valid maze; it never changes the answer of a well-formed maze
+    (RULES guarantees exactly one S and one E, 2 <= R, C <= 120)."""
+    if R < 1 or C < 1:
+        raise ValueError("bad maze dimensions")
+    if len(rows) != R:
+        raise ValueError("row count does not match R")
+    s = e = 0
+    for row in rows:
+        if len(row) != C:
+            raise ValueError("ragged row")
+        ns = row.count(b"S")
+        ne = row.count(b"E")
+        if row.count(b"#") + row.count(b".") + ns + ne != C:
+            raise ValueError("illegal maze character")
+        s += ns
+        e += ne
+    if s != 1 or e != 1:
+        raise ValueError("maze needs exactly one S and one E")
+
+
 def solve(data):
     tok = data.split()
+    if not tok:
+        raise ValueError("empty input")
     t = int(tok[0])
+    if t < 0:
+        raise ValueError("negative maze count")
     i = 1
     out = []
     for _ in range(t):
+        if i + 1 >= len(tok):
+            raise ValueError("truncated input")
         R = int(tok[i])
         C = int(tok[i + 1])
         i += 2
+        if i + R > len(tok):
+            raise ValueError("truncated input")
         rows = tok[i:i + R]
         i += R
+        _validate(rows, R, C)
         walls = 0
         for row in rows:
             walls += row.count(b"#")
